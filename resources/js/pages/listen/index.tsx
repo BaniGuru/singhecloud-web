@@ -369,8 +369,19 @@ export default function ListenGurbani() {
 
   useEffect(() => {
     const html = document.documentElement;
-    if (isTvDevice()) html.classList.add(TV_NAV_CLASS);
-    const onMouse = () => html.classList.remove(TV_NAV_CLASS); // mouse in use: no TV focus ring
+    const tv = isTvDevice();
+    if (tv) html.classList.add(TV_NAV_CLASS);
+
+    // Mouse in use: no TV focus ring. On a TV the "mouse" is the browser's cursor mode (the remote's
+    // arrows move a pointer and the page gets no key presses), so keep the ring and let it follow the pointer
+    const onMouse = () => {
+      if (!tv) html.classList.remove(TV_NAV_CLASS);
+    };
+    const onPointerOver = (e: MouseEvent) => {
+      if (!tv) return;
+      const control = (e.target as HTMLElement | null)?.closest<HTMLElement>(TV_NAV_SELECTOR);
+      if (control && control !== document.activeElement) control.focus({ preventScroll: true });
+    };
 
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Tab") html.classList.add(TV_NAV_CLASS);
@@ -458,7 +469,9 @@ export default function ListenGurbani() {
 
     window.addEventListener("keydown", onKeyDown);
     document.addEventListener("mousemove", onMouse);
+    document.addEventListener("mouseover", onPointerOver);
     return () => {
+      document.removeEventListener("mouseover", onPointerOver);
       window.removeEventListener("keydown", onKeyDown);
       document.removeEventListener("mousemove", onMouse);
     };

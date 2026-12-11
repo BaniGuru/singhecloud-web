@@ -50,7 +50,7 @@ export const isArrow = (key: TvKey | null): key is "left" | "right" | "up" | "do
 /** Best-effort TV detection from the user agent (Android TV / Google TV, Fire TV, Tizen, webOS, ...). */
 export function isTvDevice(): boolean {
     if (typeof navigator === "undefined") return false;
-    return /Android TV|AndroidTV|GoogleTV|Google TV|\bAFT[A-Z0-9]|SMART-TV|SmartTV|Tizen|Web0S|WebOS|BRAVIA|NetCast|HbbTV|CrKey|Large Screen/i.test(
+    return /BaniguruTV|Android TV|AndroidTV|GoogleTV|Google TV|\bAFT[A-Z0-9]|SMART-TV|SmartTV|Tizen|Web0S|WebOS|BRAVIA|NetCast|HbbTV|CrKey|Large Screen/i.test(
         navigator.userAgent,
     );
 }

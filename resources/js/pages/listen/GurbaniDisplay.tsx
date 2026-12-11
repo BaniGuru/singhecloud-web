@@ -32,7 +32,7 @@ const MIN_ENGLISH_SIZE = 13;
 // Multipliers of the base size; auto = medium, shrunk when the pankti doesn't fit
 const SIZE_SCALE: Record<Exclude<FontSizeMode, "auto">, number> = {
   small: 1,
-  medium: 1.35,
+  medium: 1.175,
   large: 1.7,
 };
 
