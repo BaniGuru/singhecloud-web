@@ -2,39 +2,75 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Services\SehajPaathTimingService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
 class GurbaniApiController
 {
-    public function getByAng($ang)
+    public function getByAng(Request $request, $ang, SehajPaathTimingService $timings)
     {
-        // Ensure ang is within valid range
-        if ($ang < 1 || $ang > 190) {
-            return;
+        $ang = (int) $ang;
+        $reader = (string) $request->query('reader', SehajPaathTimingService::DEFAULT_READER);
+
+        if (! SehajPaathTimingService::hasReader($reader)) {
+            return response()->json(['message' => 'Unknown reader.'], 404);
         }
 
-        $panktis = DB::select(
-            "SELECT
-                l.id,
-                l.gurmukhi,
-                t.translation,
-                t.additional_information,
-                source_page,
-                at.line_start_time AS start_time,
-                at.line_end_time   AS end_time
-            FROM audio_transcriptions at
-            INNER JOIN lines l ON l.id = at.line_id
-            LEFT JOIN translations t
-                ON t.line_id = l.id
-               AND t.translation_source_id = 6
-            WHERE source_page = ?
-            ORDER BY l.order_id ASC",
-            [$ang]
-        );
+        $lastAng = $timings->lastAng($reader);
+
+        if ($ang < 1 || $ang > $lastAng || ! $timings->audioUrl($reader, $ang)) {
+            return response()->json([
+                'message' => 'Audio is not available for this Ang.',
+                'last_ang' => $lastAng,
+            ], 404);
+        }
+
+        $lineIds = $timings->lineIds($reader, $ang);
+
+        $lines = DB::table('lines AS l')
+            ->leftJoin('translations AS t', function ($join) {
+                $join->on('t.line_id', '=', 'l.id')->where('t.translation_source_id', 6);
+            })
+            ->leftJoin('translations AS en', function ($join) {
+                $join->on('en.line_id', '=', 'l.id')->where('en.translation_source_id', 1);
+            })
+            ->whereIn('l.id', $lineIds)
+            ->select([
+                'l.id',
+                'l.gurmukhi',
+                'l.source_page',
+                't.translation',
+                't.additional_information',
+                'en.translation AS english_translation',
+            ])
+            ->get()
+            ->keyBy('id');
+
+        // Time-ordered panktis; a pankti split over several audio sections is one entry, and
+        // sections holding several panktis are split at the last spoken word of each pankti
+        $segments = $timings->segments($reader, $ang, $lines->pluck('gurmukhi', 'id')->all());
+
+        $panktis = array_map(function (array $segment) use ($lines) {
+            $line = $lines[$segment['line_id']];
+
+            return [
+                'id' => $line->id,
+                'gurmukhi' => $line->gurmukhi,
+                'translation' => $line->translation,
+                'additional_information' => $line->additional_information,
+                'english_translation' => $line->english_translation,
+                'source_page' => $line->source_page,
+                'start_time' => round($segment['start_time'], 3),
+                'end_time' => round($segment['end_time'], 3),
+            ];
+        }, $segments);
 
         return [
             'ang' => $ang,
+            'reader' => $reader,
+            'last_ang' => $lastAng,
+            'audio_url' => $timings->audioUrl($reader, $ang),
             'panktis' => $panktis,
         ];
     }
